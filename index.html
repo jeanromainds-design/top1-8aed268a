@@ -194,7 +194,7 @@ const fmtN=n=>Math.round(n).toLocaleString('fr-FR');
 // ---------- State ----------
 const DEF=()=>({v:1,created:nowMs(),xp:0,days:{},daily:{},log:[],ans:[],srs:{},rec:{flash:null,clm:null},blancs:[],copies:[],blancCur:null,
   checks:{},checkXp:{},quests:{},badges:{},views:{},hist:{},notified:{},bestStreak:0,stats:{sessions:0,flashPerfect:0,srsDone:0,fullChecks:0},
-  set:{exam:'2027-04-01',notif:false},cb:{m:{},chk:{},qbest:null,t0:null},rq:{m:{},qbest:null}});
+  set:{exam:'2027-04-01',notif:false},cb:{m:{},chk:{},qbest:null,t0:null},rq:{m:{},qbest:null},gate:{d:'',ids:[]}});
 function load(){try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s&&s.v===1){const d=DEF();for(const k in d)if(s[k]===undefined)s[k]=d[k];s.stats=Object.assign(d.stats,s.stats);s.set=Object.assign(d.set,s.set);return s}}catch(e){}return DEF()}
 let S=load(), STORAGE_OK=true;
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S));STORAGE_OK=true}catch(e){STORAGE_OK=false}}
@@ -223,6 +223,7 @@ function srsDue(){const t=nowMs();return Object.entries(S.srs).filter(([id,r])=>
 function record(q,ok,mode){S.ans.push({id:q.id,k:q.k,ok:ok?1:0,t:nowMs(),m:mode});if(S.ans.length>8000)S.ans.splice(0,S.ans.length-8000);
   const dd=day();dd.ans++;if(ok)dd.ok++;dd.k[q.k]=(dd.k[q.k]||0)+1;if(dd.weakK===undefined)dd.weakK=weakest(1)[0].k;if(q.k===dd.weakK)dd.weak++;
   const r=S.srs[q.id];
+  if(r&&(r.miss||0)>=2)noteGate(q.id);
   if(!ok){S.srs[q.id]={b:1,due:nowMs()+(mode==='err'?6e5:0),miss:(r?r.miss:0)+1}}
   else if(r&&(mode==='err'||r.due<=nowMs())){dd.srs++;r.b++;if(r.b>BOX_DAYS.length){delete S.srs[q.id];S.stats.srsDone++}else r.due=nowMs()+BOX_DAYS[r.b-1]*864e5}
   else if(r&&mode==='err'){dd.srs++}
@@ -267,6 +268,15 @@ function checkAll(){dailyQuests();weeklyQuests();S.bestStreak=Math.max(S.bestStr
   save();if(PENDING_LVL){const l=PENDING_LVL;PENDING_LVL=null;levelUp(l)}refreshTop()}
 function view(key,label){S.views[key]=1;const k='v_'+today()+'_'+key;if(!S.views[k]){S.views[k]=1;day().read++;gain(10,label)}checkAll()}
 
+// ---------- Blocage quotidien : 5 erreurs répétées ----------
+function repeatedIds(){return Object.entries(S.srs).filter(([id,r])=>QBY[id]&&(r.miss||0)>=2).map(([id])=>id)}
+function gateState(){if(!S.gate||S.gate.d!==today())S.gate={d:today(),ids:[]};return S.gate}
+function noteGate(id){const g=gateState();if(!g.ids.includes(id))g.ids.push(id)}
+function gateNeed(){return Math.min(5,repeatedIds().length)}
+function gateDone(){const g=gateState(),pool=new Set(repeatedIds());return g.ids.filter(id=>pool.has(id)||true).length}
+function gateLeft(){return Math.max(0,gateNeed()-Math.min(gateNeed(),gateState().ids.length))}
+function gateLocked(){return gateLeft()>0}
+
 // ---------- UI de base ----------
 function toast(t,c=''){const b=$('#toasts');if(!b)return;const e=document.createElement('div');e.className='toast '+c;e.textContent=t;b.appendChild(e);setTimeout(()=>e.remove(),2800)}
 function refreshTop(){const l=lvl(),st=streak();const el=$('#topchip');if(!el)return;
@@ -291,7 +301,28 @@ const TABS=[['home','🏠','Accueil'],['dash','📊','Tableau'],['qcm','🧠','Q
 function route(){const h=location.hash.replace(/^#\/?/,'')||'home';const [v,qs]=h.split('?');return{v,p:Object.fromEntries(new URLSearchParams(qs||''))}}
 function go(h){if(location.hash===h)render();else location.hash=h}
 let TIMERS=[];function clearTimers(){TIMERS.forEach(clearInterval);TIMERS=[]}
-function render(){clearTimers();const {v,p}=route();const fn=VIEWS[v]||VIEWS.home;const m=$('main');m.innerHTML='';fn(m,p);window.scrollTo(0,0);
+function gateAllowed(v,p){
+  if(v==='save'||v==='blanc'||v==='cb')return true;
+  if(v==='run'&&RUN&&(RUN.gate||RUN.mode==='err'))return true;
+  if(v==='qcm'&&p.err)return true;
+  return false}
+function startGate(){const due=new Set(srsDue());const ids=repeatedIds().sort((a,b)=>(due.has(b)-due.has(a))||((S.srs[b].miss||0)-(S.srs[a].miss||0)));
+  if(!ids.length){toast('Aucune erreur répétée à traiter.');return}
+  startRun({mode:'err',gate:true,title:'Erreurs répétées',ids:ids.slice(0,Math.max(gateLeft(),1))})}
+function gateScreen(m){const left=gateLeft(),need=gateNeed(),done=Math.max(0,need-left);
+  m.innerHTML=`<div class="card hero glow"><h2>🔒 Top 1 est bloqué</h2>
+  <p>Avant d’accéder au reste de l’application, réponds à ${need} question${need>1?'s':''} que tu rates souvent. Une réponse compte même si elle est fausse.</p>
+  <p class="big neon">${done} / ${need}</p>
+  <p class="small mut">Il t’en reste ${left}. Le mode « Erreurs », la sauvegarde et le concours blanc restent accessibles.</p>
+  <div class="row" style="margin-top:12px"><button class="btn p" id="ggo">Faire ces ${left} question${left>1?'s':''}</button>
+  <a class="btn" href="#/qcm?err=1">🔁 Mode Erreurs</a>
+  <a class="btn" href="#/blanc">📝 Concours blanc</a>
+  <a class="btn" href="#/save">💾 Sauvegarde</a></div></div>`;
+  const b=m.querySelector('#ggo');if(b)b.onclick=()=>startGate()}
+function render(){clearTimers();const {v,p}=route();const fn=VIEWS[v]||VIEWS.home;const m=$('main');m.innerHTML='';
+  if(gateLocked()&&!gateAllowed(v,p))gateScreen(m);
+  else{fn(m,p);if(gateLocked()&&v==='qcm'&&p.err&&route().v==='qcm'&&!srsDue().length)gateScreen(m)}
+  window.scrollTo(0,0);
   const act=v==='run'?'qcm':v;$$('.side a').forEach(a=>a.classList.toggle('on',a.dataset.v===act));
   $$('.tabs a').forEach(a=>a.classList.toggle('on',a.dataset.v===act||(a.dataset.v==='more'&&!TABS.some(t=>t[0]===act))));refreshTop()}
 const VIEWS={};
@@ -324,6 +355,7 @@ function countdown(){return diffDays(today(),S.set.exam)}
 function reminders(dt=today()){const p=dayPlan(dt),R=[{at:'12:00',id:'midi',t:'Révision du midi (30 min) : '+p.midi}];
   D.ipag.filter(x=>x.d===dt).forEach((x,i)=>R.push({at:x.h.startsWith('9h')?'08:45':'17:45',id:'ip'+i,t:'Prépa IPAG '+x.h+' : '+x.lab}));
   const ev=p.items.find(i=>/^19h30/.test(i.h));if(ev)R.push({at:'19:15',id:'soir',t:'Révision du soir à 19h30 : '+ev.x});
+  R.push({at:'07:00',id:'gate',t:'Top 1 : réponds à tes 5 questions à erreurs répétées pour débloquer l’application.',cond:()=>gateLocked()});
   R.push({at:'21:00',id:'streak',t:'Ta série est en jeu : fais au moins un flash 10 avant minuit.',cond:()=>!(S.days[dt]>0)&&streak()>0});return R}
 function tickNotif(){const n=now(),dt=today(),hm=pad(n.getHours())+':'+pad(n.getMinutes());
   for(const r of reminders(dt)){const k=dt+r.id;if(hm>=r.at&&!S.notified[k]&&(!r.cond||r.cond())){
