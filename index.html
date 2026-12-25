@@ -194,8 +194,8 @@ const fmtN=n=>Math.round(n).toLocaleString('fr-FR');
 // ---------- State ----------
 const DEF=()=>({v:1,created:nowMs(),xp:0,days:{},daily:{},log:[],ans:[],srs:{},rec:{flash:null,clm:null},blancs:[],copies:[],blancCur:null,
   checks:{},checkXp:{},quests:{},badges:{},views:{},hist:{},notified:{},bestStreak:0,stats:{sessions:0,flashPerfect:0,srsDone:0,fullChecks:0},
-  set:{exam:'2027-04-01',notif:false},cb:{m:{},chk:{},qbest:null,t0:null},rq:{m:{},qbest:null},gate:{d:'',ids:[]}});
-function load(){try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s&&s.v===1){const d=DEF();for(const k in d)if(s[k]===undefined)s[k]=d[k];s.stats=Object.assign(d.stats,s.stats);s.set=Object.assign(d.set,s.set);return s}}catch(e){}return DEF()}
+  set:{exam:'2027-04-20',notif:false},cb:{m:{},chk:{},qbest:null,t0:null},rq:{m:{},qbest:null},gate:{d:'',ids:[]}});
+function load(){try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s&&s.v===1){const d=DEF();for(const k in d)if(s[k]===undefined)s[k]=d[k];s.stats=Object.assign(d.stats,s.stats);s.set=Object.assign(d.set,s.set);if(s.set.exam==='2027-04-01')s.set.exam='2027-04-20';return s}}catch(e){}return DEF()}
 let S=load(), STORAGE_OK=true;
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S));STORAGE_OK=true}catch(e){STORAGE_OK=false}}
 function day(d=today()){return S.daily[d]||(S.daily[d]={ans:0,ok:0,flash:0,clm:0,srs:0,check:0,read:0,weak:0,p80:0,k:{}})}
@@ -348,7 +348,7 @@ function toggleCheck(dt,id,on){const c=S.checks[dt]||(S.checks[dt]={});c[id]=on;
 function echeances(n=8){const t=today(),L=D.ipag.filter(x=>x.d>=t).map(x=>({d:x.d,t:x.lab+' · '+x.h+(x.note?' · '+x.note:''),k:(x.typ==='qcm'||x.typ==='cours')?x.k:'cp',s:x.sem}));
   D.weeks.forEach(w=>w.seances.forEach(([k,txt])=>{if(/MEF/.test(txt)&&/✔ retenu/.test(txt)){const m=txt.match(/(\d{1,2})\/(\d{1,2})/);const mo=+m[2];const d=(mo>=9?'2026':'2027')+'-'+pad(mo)+'-'+pad(+m[1]);if(d>=t)L.push({d,t:txt.replace(/^\w+ \d+\/\d+ · /,''),k:'mef'})}}));
   if(t<'2027-01-31')L.push({d:'2027-01-15',t:'Calendrier officiel du concours ISP 2027 attendu en janvier 2027 (date indicative)',k:'info',approx:true});
-  L.push({d:S.set.exam,t:'Écrits du concours ISP (ex-IRA) 2027 · date exacte à confirmer',k:'exam',approx:true});
+  L.push({d:S.set.exam,t:'Écrits du concours ISP (ex-IRA) 2027 · mardi 20 avril 2027',k:'exam'});
   return L.sort((a,b)=>a.d.localeCompare(b.d)).slice(0,n)}
 function countdown(){return diffDays(today(),S.set.exam)}
 // ---------- Rappels / notifications ----------
@@ -372,7 +372,7 @@ VIEWS.home=(m)=>{const l=lvl(),st=streak(),cd=countdown(),ck=checklist(),dt=toda
    <div class="xpbar" style="margin:12px 0 6px"><i style="width:${Math.round(l.pct*100)}%"></i></div>
    <div class="row small mut"><span>${l.next?fmtN(l.next-S.xp)+' XP avant <b style="color:#fff">'+esc(l.nextTitle)+'</b>':'Rang maximal atteint'}</span><span class="sp"></span><span>${Math.round(l.pct*100)} %</span></div>
    <div class="grid g3" style="margin-top:12px"><div class="stat"><span class="mut tiny">Série</span><b class="flame">🔥 ${st} j</b><span class="tiny mut">record : ${Math.max(S.bestStreak||0,st)} j</span></div>
-    <div class="stat"><span class="mut tiny">Écrits ISP 2027</span><b class="magt">J-${cd}</b><span class="tiny mut">avril 2027 · date à confirmer</span></div>
+    <div class="stat"><span class="mut tiny">Écrits ISP 2027</span><b class="magt">J-${cd}</b><span class="tiny mut">mardi 20 avril 2027</span></div>
     <div class="stat"><span class="mut tiny">Maîtrise globale</span><b class="neon">${globalMastery()} %</b><span class="tiny mut">${S.ans.length} réponses</span></div></div></div>
   <div class="grid g2">
    <div class="card"><h3>🎯 Quêtes du jour</h3>${dailyQuests().map(qv).join('')}</div>
@@ -853,7 +853,7 @@ VIEWS.save=(m)=>{m.innerHTML=`<h2>💾 Sauvegarde et réglages</h2>
    <label class="btn" style="position:relative;overflow:hidden">⬆️ Importer un fichier JSON<input type="file" accept=".json,application/json,text/plain" id="imf" style="position:absolute;inset:0;opacity:0"></label><button class="btn" id="imp">📥 Importer depuis le texte collé</button></div>
    <textarea id="imt" rows="3" style="margin-top:10px" placeholder="Colle ici le contenu d’une sauvegarde Top 1"></textarea>
    <div class="tiny mut" style="margin-top:6px">Sauvegarde actuelle : ${fmtN(JSON.stringify(S).length/1024)} Ko · ${S.ans.length} réponses · ${fmtN(S.xp)} XP.</div></div>
-  <div class="card"><h3>Date des écrits</h3><div class="small mut">Par défaut : 1er avril 2027, hypothèse en attendant le calendrier officiel du concours ISP (attendu en janvier 2027). Mets à jour dès qu’il est publié.</div>
+  <div class="card"><h3>Date des écrits</h3><div class="small mut">Par défaut : mardi 20 avril 2027, date fixée par l’arrêté du 21 octobre 2026.</div>
    <input type="date" id="exd" value="${S.set.exam}" style="margin-top:8px"><button class="btn" style="margin-top:8px" id="exs">Enregistrer la date</button></div>
   <div class="card"><h3>Réinitialiser</h3><button class="btn w" id="rs">Tout effacer</button></div>`;
   const dump=()=>JSON.stringify({app:'Top1',exported:new Date().toISOString(),save:S});
